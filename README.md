@@ -59,9 +59,10 @@ bash build_fast_optgp.sh
 python -m unittest discover -s tests -v
 ```
 
-The tests compare seeded samples, column order, sampler centers, retry
-counts and validation codes with COBRApy. They cover one, two and nine
-workers, forced reprojection, random draw order and fallback behavior.
+The tests compare seeded samples, column order, sampler centers and
+validation codes with COBRApy. They cover one, two and nine workers,
+forced retries and reprojection, random draw order, fallback behavior,
+invalid inputs, forked processes and overlapping calls from threads.
 
 ## Sample a model
 
@@ -101,6 +102,22 @@ after importing `cobra`.
 - With multiple workers, COBRApy rounds the sample count up to a multiple
   of the worker count. Keep the same warmup, seed, worker count, thinning
   and batch sizes when comparing runs.
+
+## Sampling safely
+
+- Use positive integers for the sample count, `thinning` and `nproj`.
+  You can omit `nproj` to use COBRApy's default. Invalid values raise
+  `ValueError` at sampling time, before any draws or changes to the center.
+- Use `processes` for parallel sampling. Each forked caller gets its own
+  output buffer, shared only with its workers.
+- If a call to `FastOptGPSampler` or `CompiledOptGPSampler` is already
+  running in the same process, a second call raises `RuntimeError`, even
+  on a different instance. COBRApy and NumPy use process-wide state.
+  Avoid running standard COBRApy sampling or using the global `np.random`
+  stream from another thread during sampling.
+- `sampler.retries` counts each retry once across batches. COBRApy 0.32.1
+  can count earlier retries again in parallel runs, so its reported total
+  can be higher even when the samples and centers match exactly.
 
 ## License and attribution
 

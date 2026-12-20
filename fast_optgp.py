@@ -12,6 +12,7 @@ import hashlib
 import math
 import mmap
 import multiprocessing as mp
+import os
 from pathlib import Path
 
 import cobra
@@ -19,7 +20,7 @@ from cobra.sampling import optgp
 import numpy as np
 import pandas as pd
 
-from compiled_optgp import _layout, _library
+from compiled_optgp import _guarded_sample, _layout, _library, _sample_with_worker
 
 
 _CHUNK = 32768
@@ -73,9 +74,10 @@ def _layout_key(s):
 
 
 def _worker(args):
-    """Fill one disjoint worker slice. Return only COBRApy's retry counter."""
+    """Fill one disjoint slice and report only retries incurred by this chain."""
     n, index = args
     s = optgp.sampler
+    retries_before = s.retries
     keep, inputs = s._packed_layout
     output = s._chain_buffer[index*n:(index+1)*n]
     advance, _ = _native()
@@ -128,7 +130,15 @@ def _worker(args):
             offset += 1
             left -= 1
         output[row, keep] = x
-    return s.retries
+    return s.retries - retries_before
+
+
+def _fallback_worker(args):
+    # COBRApy 0.32.1 sums worker totals, which include earlier batches and
+    # any other tasks that the pool assigned to this process.
+    retries_before = optgp.sampler.retries
+    retries, samples = optgp._sample_chain(args)
+    return retries - retries_before, samples
 
 
 class FastOptGPSampler(optgp.OptGPSampler):
@@ -144,7 +154,8 @@ class FastOptGPSampler(optgp.OptGPSampler):
 
     def __getstate__(self):
         state = super().__getstate__()
-        for key in ("_packed_layout", "_packed_key", "_chain_buffer", "_backend_info"):
+        for key in ("_packed_layout", "_packed_key", "_chain_buffer",
+                    "_chain_buffer_pid", "_backend_info"):
             state.pop(key, None)
         return state
 
@@ -153,9 +164,6 @@ class FastOptGPSampler(optgp.OptGPSampler):
                 or mp.get_start_method() != "fork"
                 or not isinstance(np.random.get_bit_generator(), np.random.MT19937)):
             raise ValueError("Requires COBRApy 0.32.1, NumPy 1.26.4, MT19937 and fork")
-        if (self.thinning <= 0 or int(self.thinning) != self.thinning
-                or self.nproj <= 0 or int(self.nproj) != self.nproj):
-            raise ValueError("Unsupported thinning or projection interval")
         key = _layout_key(self)
         _native()
         info = self.backend_info
@@ -171,23 +179,25 @@ class FastOptGPSampler(optgp.OptGPSampler):
             info["layout_hits"] += 1
 
         shape = (int(rows), len(self.center))
-        if self._chain_buffer is None or self._chain_buffer.shape != shape:
+        # A caller that inherited this sampler via fork needs a private map.
+        # Our own pool inherits that map directly, without calling _prepare_fast.
+        pid = os.getpid()
+        if (getattr(self, "_chain_buffer_pid", None) != pid
+                or self._chain_buffer is None or self._chain_buffer.shape != shape):
             # Anonymous shared memory is zero-initialized. Fixed zero columns
             # stay untouched and a layout change always replaces this buffer.
             backing = mmap.mmap(-1, math.prod(shape) * np.dtype(np.float64).itemsize)
             self._chain_buffer = np.ndarray(shape, dtype=np.float64, buffer=backing)
+            self._chain_buffer_pid = pid
             info["buffer_allocations"] += 1
         else:
             info["buffer_hits"] += 1
 
+    @_guarded_sample
     def sample(self, n, fluxes=True):
         """Preserve worker order, batch rounding and the original center reduction."""
         workers = self.processes
         info = self.backend_info
-        if n <= 0 or int(n) != n:
-            if not self.allow_fallback:
-                raise ValueError("Positive integral sample count required")
-            return super().sample(n, fluxes)
         per_worker = np.ceil(n / workers).astype(int) if workers > 1 else n
         rows = per_worker * workers if workers > 1 else n
         try:
@@ -199,6 +209,8 @@ class FastOptGPSampler(optgp.OptGPSampler):
                 raise RuntimeError("Fast-only sampling cannot fall back to COBRApy") from exc
             info.update(backend="cobra", fallback_reason=str(exc))
             info["fallback_batches"] += 1
+            if workers > 1 and cobra.__version__ == "0.32.1":
+                return _sample_with_worker(self, n, fluxes, _fallback_worker)
             return super().sample(n, fluxes)
 
         if workers > 1:

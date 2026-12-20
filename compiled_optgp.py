@@ -8,13 +8,49 @@ monkey-patch or change to the installed package. Pinned to COBRApy 0.32.1.
 Only finite, variable-bound models without extra inequalities are supported.
 """
 import ctypes
+from functools import wraps
 import math
 import multiprocessing as mp
+import os
 from pathlib import Path
+import threading
 import types
 import numpy as np
 import cobra
 from cobra.sampling import optgp
+
+
+# COBRApy's current sampler and NumPy's legacy RNG are process globals.
+_sample_lock = threading.Lock()
+
+
+def _after_fork():
+    global _sample_lock
+    _sample_lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork)
+
+
+def _guarded_sample(fn):
+    """Protect both backends, including fallback, before any state changes."""
+    @wraps(fn)
+    def checked(sampler, n, fluxes=True):
+        lock = _sample_lock
+        if not lock.acquire(blocking=False):
+            raise RuntimeError("Concurrent OptGP calls in one process are unsafe. "
+                               "Use the processes argument for parallel sampling.")
+        try:
+            for name, value in (("n", n), ("thinning", sampler.thinning),
+                                ("nproj", sampler.nproj)):
+                if (isinstance(value, bool) or not isinstance(value, (int, np.integer))
+                        or value <= 0):
+                    raise ValueError(f"{name} must be a positive integer")
+            return fn(sampler, int(n), fluxes)
+        finally:
+            lock.release()
+    return checked
 
 
 def _library():
@@ -60,6 +96,7 @@ def _draw(count, size):
 def _worker(args):
     n, worker_id = args
     s = optgp.sampler
+    retries_before = s.retries
     keep, inputs = s._kernel_inputs
     kernel = _library()
     np.random.seed((s._seed + worker_id) % np.iinfo(np.int32).max)
@@ -108,21 +145,25 @@ def _worker(args):
             offset += 1
             remaining -= 1
         saved[draw, keep] = x
-    return s.retries, saved
+    return s.retries - retries_before, saved
 
 
-def compiled_sample(sampler, n, fluxes=True):
+def _sample_with_worker(sampler, n, fluxes, worker):
     """Reuse the installed sample() orchestration with a private worker binding."""
-    if int(n) != n or n <= 0 or int(sampler.thinning) <= 0:
-        raise ValueError('Positive integral sample count and thinning required')
     upstream = optgp.OptGPSampler.sample
     if '_sample_chain' not in upstream.__code__.co_names:
         raise RuntimeError('Unexpected COBRApy sampler implementation')
-    fn = types.FunctionType(upstream.__code__, dict(upstream.__globals__, _sample_chain=_worker),
+    fn = types.FunctionType(upstream.__code__, dict(upstream.__globals__, _sample_chain=worker),
                             upstream.__name__, upstream.__defaults__, upstream.__closure__)
+    return fn(sampler, n, fluxes)
+
+
+@_guarded_sample
+def compiled_sample(sampler, n, fluxes=True):
+    """Sample with the compiled kernel and COBRApy's result assembly."""
     sampler._kernel_inputs = _layout(sampler)
     try:
-        return fn(sampler, int(n), fluxes)
+        return _sample_with_worker(sampler, n, fluxes, _worker)
     finally:
         del sampler._kernel_inputs
 
