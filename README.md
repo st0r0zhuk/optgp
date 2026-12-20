@@ -10,6 +10,21 @@ fixed at zero. A [C helper](optgp_draws.c) draws warmup indices and step
 lengths in NumPy's original order. Workers write to separate slices of
 shared memory. COBRApy handles warmup, retries, reprojection and validation.
 
+## Original vs. optimized OptGP
+
+On COBRApy’s 95-reaction *E. coli* core model, sampling took **12.158 s**
+with original OptGP and **0.432 s** with optimized OptGP, a **28.12× speedup**
+in one paired run on 13 CPU cores. All **1,900,665 flux values** matched
+bit for bit.
+
+![Cumulative sampling time on 13 cores. Original OptGP took 12.158 seconds and optimized OptGP took 0.432 seconds.](benchmark/cumulative.png)
+
+Both samplers used 13 workers, seed 42 and thinning 100. They rounded the
+20,000 requested draws up to 20,007 so each worker returned 1,539 rows.
+Times include worker startup and result assembly and exclude model setup
+and warmup. [Reproduce the benchmark](benchmark/README.md) or
+[download the timings](benchmark/data/time_by_draw.csv).
+
 ## Build and test
 
 Use Linux with CPython 3.10–3.12, Bash, Python development headers, a C
