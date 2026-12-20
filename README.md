@@ -5,18 +5,20 @@ It supports the same `sample()`, `batch()` and `validate()` methods as `OptGPSam
 
 ## Benchmark
 
-In one 13-core run on the 95-reaction *E. coli* core model, `FastOptGPSampler`
-took **0.432 s** versus **12.158 s** for COBRApy 0.32.1’s OptGP, a **28.12× speedup**.
-All **1,900,665 flux values** matched bit for bit.
+For 500,000 requested samples on the *E. coli* core model, median total elapsed
+time fell from **112.69 s** with COBRApy 0.32.1’s OptGP to **4.98 s** with
+`FastOptGPSampler`, a **22.62× speedup**. All **47,500,570 flux values**
+matched bit for bit.
 
-![Cumulative sampling time for original and optimized OptGP on 13 cores](benchmark/cumulative.png)
+![Median total elapsed time for original and optimized OptGP with 13 workers](benchmark/cumulative.png)
 
-Both samplers used seed 42 and thinning 100. Each returned 20,007 samples
-for 20,000 requested, split evenly across 13 workers. Timing includes worker
-startup and result assembly. Model setup and warmup are excluded.
+The benchmark used four paired runs on Apple silicon with 13 workers, seed 42
+and thinning 100. Both samplers returned 500,006 samples to give each worker
+an equal share. Timing starts at sampler initialization and includes warmup,
+worker startup, sampling and return of the flux table.
 
-On Linux with GNU Make and at least 13 available CPUs, run `make benchmark`
-from the repository root. Only the benchmark installs CPLEX Community Edition.
+Run `make benchmark` on Linux or macOS with Apple silicon to reproduce the comparison.
+Only the benchmark installs CPLEX Community Edition.
 
 [Benchmark details](benchmark/README.md) · [Timings (CSV)](benchmark/data/time_by_draw.csv) · [Results (JSON)](benchmark/data/comparison.json)
 

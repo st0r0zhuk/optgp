@@ -1,10 +1,11 @@
-"""Reproduce the published 13-CPU benchmark from a fresh Python environment."""
+"""Reproduce the published 13-worker benchmark in a fresh Python environment."""
 
 from datetime import datetime, timezone
 from importlib.util import find_spec
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -22,20 +23,34 @@ def select_cpus(allowed, preferred):
     return preferred if set(preferred) <= allowed else sorted(allowed)[:len(preferred)]
 
 
+def configure_cpus(reference):
+    """Pin Linux to the allowed CPUs. Apple silicon leaves placement to macOS."""
+    if sys.platform.startswith("linux"):
+        preferred = reference.get("affinity") or list(range(1, reference["workers"] + 1))
+        cpus = select_cpus(os.sched_getaffinity(0), preferred)
+        os.sched_setaffinity(0, cpus)
+        print("Selected CPUs:", cpus, flush=True)
+    elif sys.platform == "darwin" and platform.machine() == "arm64":
+        print(f"Using {reference['workers']} workers on macOS without CPU affinity.", flush=True)
+    else:
+        raise SystemExit("Use Linux or macOS with an arm64 Python on Apple silicon.")
+
+
 def verify(result, reference):
-    """Check that the new pair reproduces the saved trajectory, independently of time."""
+    """Verify the timing protocol and trajectory, independent of hardware and runtime."""
     keys = ("model_sha256", "requested", "draws", "reactions", "fluxes", "valid",
-            "workers", "seed", "thinning", "nproj", "retries", "mismatches", "exact",
+            "workers", "seed", "thinning", "nproj", "retries", "interval",
+            "pairs", "timing", "statistic", "mismatches", "exact",
             "verified_without_hooks", "warmup_sha256", "center_sha256", "flux_sha256")
-    changed = [key for key in keys if result[key] != reference[key]]
+    changed = [key for key in keys if key not in result or result[key] != reference[key]]
     if changed:
-        raise SystemExit("Local pair passed, but the published result differs in "
+        raise SystemExit("The local comparison passed, but the published result differs in "
                          + ", ".join(changed) + ". Results retained for inspection.")
 
 
 def main():
-    if not sys.platform.startswith("linux"):
-        raise SystemExit("The 13-CPU benchmark requires Linux. See benchmark/README.md.")
+    ref = json.loads(REFERENCE.read_text())
+    configure_cpus(ref)
     if sys.implementation.name != "cpython" or not (3, 10) <= sys.version_info[:2] <= (3, 12):
         raise SystemExit("Use CPython 3.10–3.12, e.g. make benchmark PYTHON=python3.10")
     if not (Path(sysconfig.get_path("include")) / "Python.h").exists():
@@ -45,13 +60,10 @@ def main():
     for tool in ("bash", os.getenv("CC", "cc"), os.getenv("CXX", "c++")):
         if not shutil.which(tool):
             raise SystemExit(f"Missing build tool: {tool}")
-    ref = json.loads(REFERENCE.read_text())
-    cpus = select_cpus(os.sched_getaffinity(0), ref["affinity"])
-    os.sched_setaffinity(0, cpus)
-    print("Selected CPUs:", cpus, flush=True)
     env = dict(os.environ, PYTHONHASHSEED="42", PYTHONNOUSERSITE="1", MPLBACKEND="Agg",
                OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
-               NUMEXPR_NUM_THREADS="1", PIP_DISABLE_PIP_VERSION_CHECK="1")
+               NUMEXPR_NUM_THREADS="1", VECLIB_MAXIMUM_THREADS="1",
+               PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONDONTWRITEBYTECODE="1")
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
 
@@ -83,8 +95,9 @@ def main():
         call(python, HERE / "plot.py", out / "data", "--output", out / "cumulative.png")
         result = json.loads((out / "data" / "comparison.json").read_text())
         verify(result, ref)
-        print(f"Matched {result['fluxes']:,} fluxes and the published hashes. "
-              f"Speedup: {result['speedup']:.2f}×. Plot: {out / 'cumulative.png'}")
+        print(f"Matched {result['fluxes']:,} fluxes and the published hashes across "
+              f"{result['pairs']} pairs. Speedup: {result['speedup']:.2f}×. "
+              f"Plot: {out / 'cumulative.png'}")
 
 
 if __name__ == "__main__":

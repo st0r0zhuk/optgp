@@ -1,4 +1,4 @@
-"""Plot cumulative sampling time from the published results or a new run."""
+"""Plot median total elapsed time from the published results or a new run."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def plot_series(ax, draws, elapsed, seconds, label, color, position):
     ax.annotate(label, (center, np.interp(center, draws, elapsed)), xytext=offset,
                 rotation=np.degrees(angle), rotation_mode="anchor", ha="center",
                 va="center", fontsize=13.7, fontweight=600, **style)
-    ax.annotate(f"{seconds:.3f} s", end, xytext=(-9, 2.4), ha="right",
+    ax.annotate(f"{seconds:.2f} s", end, xytext=(-9, 2.4), ha="right",
                 va="bottom", fontsize=13.5, fontweight=700, **style)
 
 
@@ -60,7 +60,7 @@ def plot(directory, output):
         ax.grid(which="minor", axis="x", color="#E8EDF2", lw=.65, linestyle=(0, (3, 3)))
         style = dict(fontsize=12.7, fontweight=600, color="#142B3F")
         ax.set_xlabel("Number of draws", labelpad=10, **style)
-        ax.set_ylabel("Elapsed time (s)", labelpad=12, **style)
+        ax.set_ylabel("Total elapsed time (s)", labelpad=12, **style)
 
         for key, label, color, position in [
             ("original", "Original OptGP", "#21589D", .6425),
