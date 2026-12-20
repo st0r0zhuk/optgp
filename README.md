@@ -25,12 +25,29 @@ Times include worker startup and result assembly and exclude model setup
 and warmup. [Reproduce the benchmark](benchmark/README.md) or
 [download the timings](benchmark/data/time_by_draw.csv).
 
+From the repository root on Linux with at least 13 available CPUs, GNU
+Make, CPython 3.10–3.12 with venv and development headers, Bash, and C
+and C++17 compilers, run
+
+```bash
+make benchmark
+```
+
+This installs the [locked benchmark dependencies](benchmark/requirements.txt)
+in a temporary environment, builds both libraries, runs the checks and
+full comparison, and redraws the plot. Each run writes a new directory
+under `benchmark/results/`. The command verifies the published warmup,
+center and flux hashes. Elapsed times will vary.
+
 ## Build and test
 
 Use Linux with CPython 3.10–3.12, Bash, Python development headers, a C
 compiler and a C++17 compiler. Build on the CPU you will use for sampling.
 The [requirements](requirements.txt) include COBRApy 0.32.1, NumPy 1.26.4
-and the GLPK solver bindings used by the tests and example.
+and the GLPK solver bindings used by the tests and example. Both
+requirements files pin direct and transitive dependencies and include
+SHA-256 hashes for the accepted wheels. CPLEX is only needed for the
+benchmark.
 
 ```bash
 git clone https://github.com/st0r0zhuk/optgp.git
@@ -85,8 +102,13 @@ after importing `cobra`.
   of the worker count. Keep the same warmup, seed, worker count, thinning
   and batch sizes when comparing runs.
 
-## References
+## License and attribution
 
-The implementation extends [COBRApy's OptGPSampler](https://github.com/opencobra/cobrapy/blob/0.32.1/src/cobra/sampling/optgp.py).
+This project adapts [COBRApy’s OptGPSampler](https://github.com/opencobra/cobrapy/blob/0.32.1/src/cobra/sampling/optgp.py)
+by the COBRApy core development team and contributors. You may choose
+**LGPL version 2 or later** or **GPL version 2 or later**, following
+COBRApy’s licensing terms. See [LICENSE](LICENSE) and
+[attribution and third-party notices](NOTICE.md).
+
 For the sampling algorithm, see Megchelenbrink, Huynen and Marchiori (2014),
 [optGpSampler](https://doi.org/10.1371/journal.pone.0086587).

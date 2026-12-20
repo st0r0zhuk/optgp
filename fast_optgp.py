@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later OR GPL-2.0-or-later
+# Adapted from COBRApy 0.32.1 by the OptGP contributors, 2026-12-20. See NOTICE.md.
 """OptGP backend for the pinned COBRApy/NumPy environment.
 
 Run build_fast_optgp.sh beside the sources first. Initialization,

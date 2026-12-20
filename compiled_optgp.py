@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LGPL-2.0-or-later OR GPL-2.0-or-later
+# Adapted from COBRApy 0.32.1 by the OptGP contributors, 2026-12-20. See NOTICE.md.
 """Compiled OptGP sampler for COBRApy on Linux.
 
 Run build_fast_optgp.sh beside the sources first, then use

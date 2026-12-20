@@ -7,6 +7,47 @@ OptGP and 0.432445175 seconds for optimized OptGP. Dividing the full
 times before rounding gives a **28.12× speedup**. Results depend on
 hardware, system load, model, thinning and worker count.
 
+## Run the benchmark with one command
+
+Use Linux with at least 13 available logical CPUs, GNU Make, Bash,
+CPython 3.10–3.12 with venv, pip and development headers, a C compiler
+and a C++17 compiler. From the repository root, run
+
+```bash
+make benchmark
+```
+
+To select a specific Python interpreter, use
+`make benchmark PYTHON=python3.10`. The [launcher](reproduce.py) uses
+CPU IDs 1–13 if available. Otherwise it selects the first 13 CPUs in the
+current process’s allowed set. To choose another set, run Make under
+`taskset` with exactly 13 CPU IDs.
+
+The command creates a temporary Python environment, installs the
+[locked packages](requirements.txt), builds the libraries and runs the
+short check followed by the full benchmark. It writes the following
+files under a new `benchmark/results/<run>/` directory and prints its path.
+
+- `data/comparison.json` contains the times, sample counts and output hashes.
+- `data/time_by_draw.csv` contains the cumulative and incremental timings.
+- `cumulative.png` plots the two measured runs.
+
+The sampler comparison must pass locally. The launcher then checks
+the new model, settings, counts, and warmup, final center and flux
+hashes against [the published result](data/comparison.json). If they
+differ, it reports the differing fields, exits with an error and keeps
+the rerun files. Timing, CPU IDs and image bytes may vary. The published
+data and plot are never overwritten by this command.
+
+### Locked dependencies
+
+The [sampler lock](../requirements.txt) contains the core packages and
+their dependencies. The [benchmark lock](requirements.txt) includes it
+and adds CPLEX and plotting packages. Both use exact versions and
+SHA-256 wheel hashes. The reference environment used CPython 3.10.14
+with pip 23.0.1 and setuptools 65.5.0 on Linux x86-64. Python, the
+compiler and the tools that create the environment come from the host.
+
 ## Redraw the figure
 
 The [plot script](plot.py) reads the [timings](data/time_by_draw.csv)
@@ -22,7 +63,7 @@ The published figure used Matplotlib 3.11.2 on macOS with Avenir Next.
 The benchmark environment below also supports plotting with Matplotlib
 3.10.8. The font may differ across platforms.
 
-## Run the comparison
+## Run individual steps manually
 
 The measured system ran Linux on AMD EPYC with Python 3.10.14, GCC 13.3,
 COBRApy 0.32.1, NumPy 1.26.4, pandas 2.2.3 and CPLEX 22.2.0.0. The
@@ -30,9 +71,8 @@ COBRApy 0.32.1, NumPy 1.26.4, pandas 2.2.3 and CPLEX 22.2.0.0. The
 95-reaction *E. coli* core model bundled with COBRApy. CPLEX generates
 the warmup points before the sampling clock starts.
 
-Use Linux with `fork` multiprocessing, `taskset`, Python development
-headers, a C compiler and a C++17 compiler. From the repository root in
-a fresh virtual environment, run
+For manual runs, use Linux with `fork` multiprocessing and `taskset`.
+From the repository root in a fresh virtual environment, run
 
 ```bash
 python -m pip install -r benchmark/requirements.txt

@@ -1,0 +1,21 @@
+OptGP for COBRApy
+
+SPDX-License-Identifier: LGPL-2.0-or-later OR GPL-2.0-or-later
+
+You may redistribute and modify this software under either of the
+following licenses published by the Free Software Foundation, at your
+option.
+
+  * GNU Library General Public License, version 2 or any later version
+    (renamed the GNU Lesser General Public License in version 2.1).
+    See LICENSES/LGPL-2.0-or-later.txt.
+
+  * GNU General Public License, version 2 or any later version.
+    See LICENSES/GPL-2.0-or-later.txt.
+
+This software is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY, including the implied warranties of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See the licenses for details.
+
+See NOTICE.md for attribution and third-party notices. Dependencies
+retain their own licenses.
