@@ -1,1 +1,77 @@
-# optgp
+# OptGP for COBRApy
+
+`FastOptGPSampler` accelerates [COBRApy](https://github.com/opencobra/cobrapy)'s
+OptGP flux sampler. Use it with a `cobra.Model` and the familiar `sample()`,
+`batch()` and `validate()` methods. The sampler runs directly in Python and
+leaves the installed COBRApy package unchanged.
+
+The [C++ kernel](optgp_kernel.cpp) advances each chain, skipping variables
+fixed at zero. A [C helper](optgp_draws.c) draws warmup indices and step
+lengths in NumPy's original order. Workers write to separate slices of
+shared memory. COBRApy handles warmup, retries, reprojection and validation.
+
+## Build and test
+
+Use Linux with CPython 3.10–3.12, Bash, Python development headers, a C
+compiler and a C++17 compiler. Build on the CPU you will use for sampling.
+The [requirements](requirements.txt) include COBRApy 0.32.1, NumPy 1.26.4
+and the GLPK solver bindings used by the tests and example.
+
+```bash
+git clone https://github.com/st0r0zhuk/optgp.git
+cd optgp
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+bash build_fast_optgp.sh
+python -m unittest discover -s tests -v
+```
+
+The tests compare seeded samples, column order, sampler centers, retry
+counts and validation codes with COBRApy. They cover one, two and nine
+workers, forced reprojection, random draw order and fallback behavior.
+
+## Sample a model
+
+Run this example from the repository root. It uses the *E. coli* core
+model bundled with COBRApy.
+
+```python
+from cobra.io import load_model
+from fast_optgp import FastOptGPSampler
+
+model = load_model("textbook")
+model.solver = "glpk"
+sampler = FastOptGPSampler(model, processes=1, thinning=100, seed=42)
+sampler.allow_fallback = False
+
+fluxes = sampler.sample(200)
+print(sampler.backend_info["backend"], fluxes.shape)
+print("Valid rows", (sampler.validate(fluxes) == "v").sum())
+```
+
+Expected output is `fast (200, 95)` and `Valid rows 200`. The
+[example regression test](tests/test_fast_optgp.py) compares all 19,000
+flux values with the standard sampler for the same seed. To use your own
+model, replace `load_model("textbook")` with `cobra.io.read_sbml_model(path)`
+after importing `cobra`.
+
+## When the accelerated sampler runs
+
+- The native code requires the pinned COBRApy and NumPy versions, NumPy's
+  MT19937 generator and the `fork` multiprocessing start method.
+- Variable bounds must be finite. Equalities are supported. Extra
+  inequalities or variables fixed at nonzero values prevent acceleration.
+- By default, if the fast path is unavailable during setup, the sampler
+  calls standard COBRApy. Check `sampler.backend_info["fallback_reason"]`
+  for the cause. The example disables fallback so setup errors surface
+  immediately. Errors after sampling starts always propagate.
+- With multiple workers, COBRApy rounds the sample count up to a multiple
+  of the worker count. Keep the same warmup, seed, worker count, thinning
+  and batch sizes when comparing runs.
+
+## References
+
+The implementation extends [COBRApy's OptGPSampler](https://github.com/opencobra/cobrapy/blob/0.32.1/src/cobra/sampling/optgp.py).
+For the sampling algorithm, see Megchelenbrink, Huynen and Marchiori (2014),
+[optGpSampler](https://doi.org/10.1371/journal.pone.0086587).

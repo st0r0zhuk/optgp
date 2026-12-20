@@ -1,0 +1,6 @@
+cobra==0.32.1
+numpy==1.26.4
+pandas==2.2.3
+optlang==1.9.1
+swiglpk==5.0.13
+scipy==1.15.2
